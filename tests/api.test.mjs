@@ -1008,3 +1008,63 @@ test("guest companions count people, preserve legacy names, and validate totals"
   assert.equal(guestTotal((await partner.call("/guests")).data), 1);
   assert.ok(!("guests" in (await client().call("/list")).data));
 });
+
+test("sangeet reorder persists publicly, checks permissions and rejects stale or malformed sequences", async () => {
+  await clear();
+  const { owner, partner, user } = await approvedPair();
+  const visitor = client();
+  const ids = [];
+  for (const name of ["First", "Second", "Third"]) {
+    ids.push(
+      (await owner.call("/sangeet", "POST", { name, song: "Song" })).data.id,
+    );
+  }
+  const order = [ids[2], ids[0], ids[1]];
+  const payload = { expectedOrder: ids, order };
+  assert.equal(
+    (await visitor.call("/sangeet/reorder", "PUT", payload)).status,
+    403,
+  );
+  for (const invalid of [[ids[0], ids[0], ids[2]], ids.slice(1), ["invalid"]]) {
+    assert.equal(
+      (
+        await owner.call("/sangeet/reorder", "PUT", {
+          expectedOrder: ids,
+          order: invalid,
+        })
+      ).status,
+      400,
+    );
+  }
+  assert.equal(
+    (await partner.call("/sangeet/reorder", "PUT", payload)).status,
+    200,
+  );
+  assert.deepEqual(
+    (await visitor.call("/list")).data.sangeet.map((e) => e.id),
+    order,
+  );
+  assert.equal(
+    (await owner.call("/sangeet/reorder", "PUT", payload)).status,
+    409,
+  );
+  await owner.call("/sangeet", "POST", {
+    name: "Fourth",
+    song: "Another song",
+  });
+  assert.equal(
+    (
+      await owner.call("/sangeet/reorder", "PUT", {
+        expectedOrder: order,
+        order: ids,
+      })
+    ).status,
+    409,
+  );
+  await owner.call(`/users/${user.id}`, "PUT", { role: "pending" });
+  assert.equal(
+    (await partner.call("/sangeet/reorder", "PUT", payload)).status,
+    403,
+  );
+  assert.equal((await visitor.call("/list")).data.sangeet.length, 4);
+});

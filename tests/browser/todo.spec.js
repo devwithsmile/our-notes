@@ -120,6 +120,35 @@ test("simple shared checklist works for owner, approved partner, and public read
   await expect(page.getByText("London Thumakda", { exact: true })).toBeVisible({
     timeout: 12000,
   });
+
+  await page
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Family group");
+  await page
+    .getByRole("textbox", { name: "Song name", exact: true })
+    .fill("Family song");
+  await page.getByRole("button", { name: "Add person", exact: true }).click();
+  await expect(page.getByText("Family song", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Move Family group up", exact: true })
+    .click();
+  await expect(page.locator(".sangeet-row").first()).toContainText(
+    "Family group",
+  );
+  await expect(partner.locator(".sangeet-row").first()).toContainText(
+    "Family group",
+    { timeout: 12000 },
+  );
+  const search = page.getByRole("searchbox", {
+    name: "Search by person or group",
+  });
+  await search.fill("aLeX");
+  await expect(page.locator(".sangeet-row")).toHaveCount(1);
+  await expect(page.locator(".sangeet-row")).toContainText("Alex & Jamie");
+  await search.fill("Nobody matches");
+  await expect(page.getByText("No matching people.")).toBeVisible();
+  await search.fill("");
+  await expect(page.locator(".sangeet-row")).toHaveCount(2);
   // New sections: categorized songs and links, and an editor-only guest list.
   await expect(page.getByRole("tab").nth(2)).toHaveText("Links");
   await page.getByRole("tab", { name: "Song list", exact: true }).click();

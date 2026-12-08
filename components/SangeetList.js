@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowUp,
+  ArrowDown,
   CheckCheck,
   LoaderCircle,
   Music2,
@@ -50,6 +52,7 @@ export default function SangeetList({
   api,
   refresh,
 }) {
+  const [search, setSearch] = useState("");
   const [draft, setDraft] = useState(blank);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -62,6 +65,34 @@ export default function SangeetList({
     editing && !entries.some((entry) => entry.id === editing.entry.id)
       ? [...entries, editing.entry]
       : entries;
+  const query = search.trim().toLocaleLowerCase();
+  const filteredEntries = visibleEntries.filter(
+    (entry) =>
+      entry.name.toLocaleLowerCase().includes(query) ||
+      editing?.entry.id === entry.id,
+  );
+  async function move(entry, direction) {
+    if (busy || !writable || editing || query) return;
+    const expectedOrder = entries.map((item) => item.id);
+    const index = expectedOrder.indexOf(entry.id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= entries.length) return;
+    const order = [...expectedOrder];
+    [order[index], order[target]] = [order[target], order[index]];
+    setBusy(true);
+    setError("");
+    setSaved("");
+    try {
+      await api("/sangeet/reorder", "PUT", { order, expectedOrder });
+      await refresh();
+      setSaved("Performance order saved.");
+    } catch (error) {
+      setError(error.message);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     function guard(event) {
       if (draft.name || draft.song || editing) {
@@ -147,6 +178,23 @@ export default function SangeetList({
           </button>
         </form>
       )}
+      <div className="sangeet-search">
+        <label htmlFor="sangeet-search">Search by person or group</label>
+        <input
+          id="sangeet-search"
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Find a person…"
+        />
+        {writable && (
+          <p>
+            {query
+              ? "Clear search to rearrange the full sequence."
+              : "Use the arrows to change the performance sequence. Changes save automatically."}
+          </p>
+        )}
+      </div>
       {error && (
         <p className="notice error-notice sangeet-message" role="alert">
           {error}
@@ -160,9 +208,9 @@ export default function SangeetList({
           <LoaderCircle className="spin" size={25} />
           <p>Loading the dance list…</p>
         </div>
-      ) : visibleEntries.length ? (
+      ) : filteredEntries.length ? (
         <ul className="sangeet-list">
-          {visibleEntries.map((entry) => (
+          {filteredEntries.map((entry) => (
             <li className="sangeet-row" key={entry.id}>
               {editing?.entry.id === entry.id ? (
                 <form
@@ -209,7 +257,7 @@ export default function SangeetList({
               ) : (
                 <>
                   <span className="song-icon" aria-hidden="true">
-                    <Music2 size={19} />
+                    {entries.findIndex((item) => item.id === entry.id) + 1}
                   </span>
                   <div className="performance-details">
                     <strong>{entry.name}</strong>
@@ -237,6 +285,26 @@ export default function SangeetList({
                       </div>
                     ) : (
                       <div className="task-actions">
+                        <button
+                          className="icon-button"
+                          aria-label={`Move ${entry.name} up`}
+                          disabled={
+                            busy || !!query || entries[0]?.id === entry.id
+                          }
+                          onClick={() => move(entry, -1)}
+                        >
+                          <ArrowUp size={16} />
+                        </button>
+                        <button
+                          className="icon-button"
+                          aria-label={`Move ${entry.name} down`}
+                          disabled={
+                            busy || !!query || entries.at(-1)?.id === entry.id
+                          }
+                          onClick={() => move(entry, 1)}
+                        >
+                          <ArrowDown size={16} />
+                        </button>
                         <button
                           className="icon-button"
                           aria-label={`Edit ${entry.name}`}
@@ -271,6 +339,11 @@ export default function SangeetList({
             </li>
           ))}
         </ul>
+      ) : query ? (
+        <div className="empty">
+          <h3>No matching people.</h3>
+          <p>Try another name or clear your search.</p>
+        </div>
       ) : (
         <div className="empty">
           <span className="empty-icon">
