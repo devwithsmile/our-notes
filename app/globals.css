@@ -974,10 +974,12 @@ dialog small {
 .entry-form .button {
   min-height: 44px;
 }
-.entry-form-links {
+.entry-form-links,
+.entry-form-reels {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
-.entry-form-links .button {
+.entry-form-links .button,
+.entry-form-reels .button {
   justify-self: start;
 }
 .entry-form-guests {
@@ -1111,4 +1113,29 @@ select:focus-visible {
   .sangeet-row > .task-actions {
     margin-left: auto;
   }
+}
+
+.drag-handle {
+  touch-action: none;
+  cursor: grab;
+  flex-shrink: 0;
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+.drag-handle:disabled {
+  cursor: default;
+}
+.performance-dragging {
+  background: #f2f6ef;
+  box-shadow: 0 8px 24px #30442a22;
+  border-radius: 12px;
+}
+.reel-tag {
+  color: #365d45;
+  font-size: 13px;
+}
+.list-filters .filter-button {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

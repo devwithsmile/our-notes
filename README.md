@@ -3,9 +3,10 @@
 Shared wedding tabs with editing limited to you and people you approve. The guest list is visible only to approved editors; other tabs are publicly readable.
 
 - **To-do list:** add a task, mark it done, rename it, or delete it.
-- **Sangeet:** add each person or group and their chosen song; edit or delete entries.
+- **Sangeet:** add each person or group and their chosen song; search by name. Approved editors can drag the grip to rearrange performances on desktop or mobile. Keyboard: focus the grip, press Space to pick up, use arrow keys to move, Space to drop, or Escape to cancel. Clear search before reordering; the sequence saves for everyone.
 - **Links** (third tab): save a name and URL under Mehndi, Haldi, Sangeet, or Wedding; filter by event.
 - **Song list:** save song names under Hindi, Marathi, or Bhojpuri; filter by language.
+- **Reels to make:** save reel names and links by event, with an optional custom tag. Saved tags automatically become filters (case-insensitive); everyone can view and only approved editors can edit.
 - **Guest list:** add, edit, or delete guest names. Only the owner and approved editors can view it. It is omitted from public API responses and disappears when editing access is removed.
 - Switch tabs without losing unfinished entries.
 - Share the same link with your partner.

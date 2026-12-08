@@ -909,26 +909,28 @@ export default function TodoList() {
             refresh={refresh}
           />
         </div>
-        {["links", "songs", ...(writable ? ["guests"] : [])].map((kind) => (
-          <div
-            key={kind === "guests" ? `${kind}-${data.user.id}` : kind}
-            id={`panel-${kind}`}
-            role="tabpanel"
-            aria-labelledby={`tab-${kind}`}
-            hidden={selectedSection !== kind}
-            tabIndex={0}
-          >
-            <EntryList
-              kind={kind}
-              entries={data[kind] || []}
-              writable={writable}
-              loading={loading}
-              offline={offline}
-              api={api}
-              refresh={refresh}
-            />
-          </div>
-        ))}
+        {["links", "songs", "reels", ...(writable ? ["guests"] : [])].map(
+          (kind) => (
+            <div
+              key={kind === "guests" ? `${kind}-${data.user.id}` : kind}
+              id={`panel-${kind}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${kind}`}
+              hidden={selectedSection !== kind}
+              tabIndex={0}
+            >
+              <EntryList
+                kind={kind}
+                entries={data[kind] || []}
+                writable={writable}
+                loading={loading}
+                offline={offline}
+                api={api}
+                refresh={refresh}
+              />
+            </div>
+          ),
+        )}
         <p className="page-footer">
           Together, wherever you are. Changes appear automatically.
         </p>

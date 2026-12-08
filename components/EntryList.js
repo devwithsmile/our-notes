@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
+  Clapperboard,
   CheckCheck,
   ExternalLink,
   Link2,
@@ -37,6 +38,16 @@ const configurations = {
     categories: linkCategories,
     empty: "All your finds, in one place.",
     hint: "Save outfits, ideas, and anything else for the celebrations.",
+  },
+  reels: {
+    title: "Reels to make",
+    label: "Reel name",
+    add: "Save reel",
+    noun: "reels",
+    icon: Clapperboard,
+    categories: linkCategories,
+    empty: "What should we make together?",
+    hint: "Save a reel link and add your own tag to find it easily.",
   },
   guests: {
     title: "Our guests",
@@ -112,7 +123,7 @@ function Fields({ kind, value, change, disabled }) {
           </div>
         </label>
       )}
-      {kind === "links" && (
+      {(kind === "links" || kind === "reels") && (
         <label>
           Link URL
           <input
@@ -124,6 +135,18 @@ function Fields({ kind, value, change, disabled }) {
             placeholder="https://…"
             disabled={disabled}
             autoComplete="off"
+          />
+        </label>
+      )}
+      {kind === "reels" && (
+        <label>
+          Tag (optional)
+          <input
+            value={value.tag}
+            onChange={(e) => change({ ...value, tag: e.target.value })}
+            maxLength={60}
+            disabled={disabled}
+            placeholder="e.g. Couple dance"
           />
         </label>
       )}
@@ -160,6 +183,7 @@ export default function EntryList({
     url: "",
     category: config.categories?.[0] || "",
     plusOnes: 0,
+    tag: "",
   };
   const totalPeople = kind === "guests" ? guestTotal(entries) : 0;
   const [draft, setDraft] = useState(blank),
@@ -169,14 +193,27 @@ export default function EntryList({
   const [deleting, setDeleting] = useState(null),
     [error, setError] = useState(""),
     [saved, setSaved] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const tagKey = (tag) =>
+    (tag || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  const tags = [
+    ...new Map(
+      entries
+        .filter((entry) => entry.tag)
+        .map((entry) => [tagKey(entry.tag), entry.tag]),
+    ).entries(),
+  ].sort((a, b) => a[1].localeCompare(b[1]));
+  const activeTag = tags.some(([key]) => key === tagFilter) ? tagFilter : "";
   let visible = entries.filter(
-    (entry) => filter === "All" || entry.category === filter,
+    (entry) =>
+      (filter === "All" || entry.category === filter) &&
+      (!activeTag || tagKey(entry.tag) === activeTag),
   );
   if (editing && !visible.some((entry) => entry.id === editing.entry.id))
     visible = [...visible, editing.entry];
   useEffect(() => {
     const guard = (event) => {
-      if (draft.name || draft.url || draft.plusOnes || editing) {
+      if (draft.name || draft.url || draft.tag || draft.plusOnes || editing) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -195,6 +232,8 @@ export default function EntryList({
         ...(entry ? { version: entry.version } : {}),
       });
       if (method === "POST") setDraft(blank);
+      if (kind === "reels" && method !== "DELETE")
+        setTagFilter(tagKey(fields?.tag));
       if (fields?.category && filter !== "All") setFilter(fields.category);
       setEditing(null);
       setDeleting(null);
@@ -209,7 +248,7 @@ export default function EntryList({
   }
   const invalid = (value) =>
     !value.name.trim() ||
-    (kind === "links" && !value.url.trim()) ||
+    ((kind === "links" || kind === "reels") && !value.url.trim()) ||
     (kind === "guests" &&
       (!Number.isInteger(value.plusOnes) ||
         value.plusOnes < 0 ||
@@ -285,6 +324,31 @@ export default function EntryList({
           ))}
         </div>
       )}
+      {kind === "reels" && tags.length > 0 && (
+        <div
+          className="list-filters"
+          role="group"
+          aria-label="Filter reels by tag"
+        >
+          <button
+            className="filter-button"
+            aria-pressed={!activeTag}
+            onClick={() => setTagFilter("")}
+          >
+            All tags
+          </button>
+          {tags.map(([key, label]) => (
+            <button
+              key={key}
+              className="filter-button"
+              aria-pressed={activeTag === key}
+              onClick={() => setTagFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {error && (
         <p className="notice error-notice sangeet-message" role="alert">
           {error}
@@ -341,7 +405,7 @@ export default function EntryList({
                     <Icon size={19} />
                   </span>
                   <div className="performance-details">
-                    {kind === "links" ? (
+                    {kind === "links" || kind === "reels" ? (
                       <>
                         <a
                           className="saved-link"
@@ -370,6 +434,9 @@ export default function EntryList({
                       </span>
                     )}
                     {entry.category && <span>{entry.category}</span>}
+                    {entry.tag && (
+                      <span className="reel-tag">#{entry.tag}</span>
+                    )}
                   </div>
                   {writable &&
                     !editing &&
@@ -404,6 +471,7 @@ export default function EntryList({
                                 name: entry.name,
                                 plusOnes: entry.plusOnes ?? 0,
                                 url: entry.url || "",
+                                tag: entry.tag || "",
                                 category: entry.category || "",
                               },
                             });
@@ -437,9 +505,11 @@ export default function EntryList({
             <Icon size={30} strokeWidth={1.5} />
           </span>
           <h3>
-            {filter === "All"
-              ? config.empty
-              : `No ${filter} ${config.noun} yet.`}
+            {activeTag
+              ? "No reels match these filters."
+              : filter === "All"
+                ? config.empty
+                : `No ${filter} ${config.noun} yet.`}
           </h3>
           <p>{writable ? config.hint : "Saved entries will appear here."}</p>
         </div>

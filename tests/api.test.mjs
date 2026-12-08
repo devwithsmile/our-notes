@@ -1068,3 +1068,64 @@ test("sangeet reorder persists publicly, checks permissions and rejects stale or
   );
   assert.equal((await visitor.call("/list")).data.sangeet.length, 4);
 });
+
+test("reels: legacy notebooks, safe links, custom tags, public reading and approved edits", async () => {
+  await clear();
+  const { owner, partner, user } = await approvedPair();
+  const visitor = client();
+  await db.update((state) => {
+    delete state.reels;
+  });
+  assert.deepEqual((await visitor.call("/list")).data.reels, []);
+  const draft = {
+    name: "Couple entrance",
+    url: "https://example.com/reel",
+    category: "Wedding",
+    tag: "  Couple   dance ",
+  };
+  assert.equal((await visitor.call("/reels", "POST", draft)).status, 403);
+  for (const changes of [
+    { url: "javascript:alert(1)" },
+    { category: "Other" },
+    { tag: "a".repeat(61) },
+    { tag: [] },
+  ]) {
+    assert.equal(
+      (await owner.call("/reels", "POST", { ...draft, ...changes })).status,
+      400,
+    );
+  }
+  const created = await partner.call("/reels", "POST", draft);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.tag, "Couple dance");
+  const { id, version } = created.data;
+  assert.deepEqual((await visitor.call("/reels")).data, [created.data]);
+  assert.deepEqual((await visitor.call("/list")).data.reels, [created.data]);
+  const results = await Promise.all([
+    owner.call(`/reels/${id}`, "PUT", { ...draft, version, tag: "Family" }),
+    partner.call(`/reels/${id}`, "PUT", { ...draft, version, tag: "Friends" }),
+  ]);
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+  await owner.call(`/users/${user.id}`, "PUT", { role: "denied" });
+  assert.equal(
+    (await partner.call(`/reels/${id}`, "DELETE", { version: 2 })).status,
+    403,
+  );
+  assert.equal(
+    (await visitor.call(`/reels/${id}`, "PUT", { ...draft, version: 2 }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await owner.call(`/reels/${id}`, "DELETE", { version: 2 })).status,
+    200,
+  );
+  const untagged = await owner.call("/reels", "POST", {
+    name: "Untagged",
+    url: "https://example.com",
+    category: "Haldi",
+  });
+  assert.equal(untagged.status, 201);
+  assert.equal(untagged.data.tag, "");
+  assert.equal((await visitor.call("/links")).data.length, 0);
+});

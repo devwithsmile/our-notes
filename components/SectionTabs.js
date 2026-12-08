@@ -1,5 +1,6 @@
 "use client";
 import {
+  Clapperboard,
   ClipboardList,
   Music2,
   Link2,
@@ -38,6 +39,13 @@ export const sections = [
     title: "Our song list",
     description:
       "Hindi, Marathi, and Bhojpuri favourites for the celebrations.",
+  },
+  {
+    id: "reels",
+    label: "Reels to make",
+    icon: Clapperboard,
+    title: "Our reels to make",
+    description: "Ideas to recreate, memories to make together.",
   },
   {
     id: "guests",

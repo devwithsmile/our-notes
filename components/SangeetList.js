@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUp,
-  ArrowDown,
+  GripVertical,
   CheckCheck,
   LoaderCircle,
   Music2,
@@ -10,6 +9,61 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+function PerformanceRow({ entry, disabled, showHandle, children }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: entry.id, disabled });
+  return (
+    <li
+      ref={setNodeRef}
+      className={`sangeet-row ${isDragging ? "performance-dragging" : ""}`}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        position: "relative",
+        zIndex: isDragging ? 1 : undefined,
+      }}
+    >
+      {showHandle && (
+        <button
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          className="icon-button drag-handle"
+          aria-label={`Drag ${entry.name} to reorder`}
+          disabled={disabled}
+        >
+          <GripVertical size={20} />
+        </button>
+      )}
+      {children}
+    </li>
+  );
+}
 
 function Fields({ value, onChange, disabled, prefix }) {
   return (
@@ -52,6 +106,14 @@ export default function SangeetList({
   api,
   refresh,
 }) {
+  const [dragEntries, setDragEntries] = useState(null);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+  const orderedEntries = dragEntries || entries;
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState(blank);
   const [editing, setEditing] = useState(null);
@@ -64,26 +126,43 @@ export default function SangeetList({
   const visibleEntries =
     editing && !entries.some((entry) => entry.id === editing.entry.id)
       ? [...entries, editing.entry]
-      : entries;
+      : orderedEntries;
   const query = search.trim().toLocaleLowerCase();
   const filteredEntries = visibleEntries.filter(
     (entry) =>
       entry.name.toLocaleLowerCase().includes(query) ||
       editing?.entry.id === entry.id,
   );
-  async function move(entry, direction) {
-    if (busy || !writable || editing || query) return;
-    const expectedOrder = entries.map((item) => item.id);
-    const index = expectedOrder.indexOf(entry.id);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= entries.length) return;
-    const order = [...expectedOrder];
-    [order[index], order[target]] = [order[target], order[index]];
+  async function reorder({ active, over }) {
+    const snapshot = dragEntries || entries;
+    if (
+      !over ||
+      active.id === over.id ||
+      busy ||
+      !writable ||
+      editing ||
+      query
+    ) {
+      setDragEntries(null);
+      return;
+    }
+    const expectedOrder = snapshot.map((entry) => entry.id);
+    const from = expectedOrder.indexOf(active.id);
+    const to = expectedOrder.indexOf(over.id);
+    if (from < 0 || to < 0) {
+      setDragEntries(null);
+      return;
+    }
+    const reordered = arrayMove(snapshot, from, to);
+    setDragEntries(reordered);
     setBusy(true);
     setError("");
     setSaved("");
     try {
-      await api("/sangeet/reorder", "PUT", { order, expectedOrder });
+      await api("/sangeet/reorder", "PUT", {
+        order: reordered.map((entry) => entry.id),
+        expectedOrder,
+      });
       await refresh();
       setSaved("Performance order saved.");
     } catch (error) {
@@ -91,6 +170,7 @@ export default function SangeetList({
       await refresh();
     } finally {
       setBusy(false);
+      setDragEntries(null);
     }
   }
   useEffect(() => {
@@ -184,6 +264,7 @@ export default function SangeetList({
           id="sangeet-search"
           type="search"
           value={search}
+          disabled={!!dragEntries}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Find a person…"
         />
@@ -191,7 +272,7 @@ export default function SangeetList({
           <p>
             {query
               ? "Clear search to rearrange the full sequence."
-              : "Use the arrows to change the performance sequence. Changes save automatically."}
+              : "Drag the grip beside a person to change the sequence. Changes save automatically."}
           </p>
         )}
       </div>
@@ -209,136 +290,136 @@ export default function SangeetList({
           <p>Loading the dance list…</p>
         </div>
       ) : filteredEntries.length ? (
-        <ul className="sangeet-list">
-          {filteredEntries.map((entry) => (
-            <li className="sangeet-row" key={entry.id}>
-              {editing?.entry.id === entry.id ? (
-                <form
-                  className="sangeet-form sangeet-edit"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    save("PUT", editing.entry, {
-                      name: editing.name,
-                      song: editing.song,
-                    });
-                  }}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={() => setDragEntries(entries)}
+          onDragCancel={() => setDragEntries(null)}
+          onDragEnd={reorder}
+        >
+          <SortableContext
+            items={filteredEntries.map((entry) => entry.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <ul className="sangeet-list">
+              {filteredEntries.map((entry) => (
+                <PerformanceRow
+                  key={entry.id}
+                  entry={entry}
+                  disabled={busy || !writable || !!editing || !!query}
+                  showHandle={writable && !editing}
                 >
-                  <Fields
-                    value={editing}
-                    onChange={setEditing}
-                    disabled={busy || !writable}
-                    prefix={`edit-${entry.id}`}
-                  />
-                  <div className="sangeet-edit-actions">
-                    <button
-                      className="button primary"
-                      disabled={
-                        busy ||
-                        !writable ||
-                        !editing.name.trim() ||
-                        !editing.song.trim()
-                      }
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      className="text-button muted"
-                      disabled={busy}
-                      onClick={() => {
-                        setEditing(null);
-                        setError("");
+                  {editing?.entry.id === entry.id ? (
+                    <form
+                      className="sangeet-form sangeet-edit"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        save("PUT", editing.entry, {
+                          name: editing.name,
+                          song: editing.song,
+                        });
                       }}
                     >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <>
-                  <span className="song-icon" aria-hidden="true">
-                    {entries.findIndex((item) => item.id === entry.id) + 1}
-                  </span>
-                  <div className="performance-details">
-                    <strong>{entry.name}</strong>
-                    <span>{entry.song}</span>
-                  </div>
-                  {writable &&
-                    !editing &&
-                    (deleting === entry.id ? (
-                      <div className="delete-confirm">
-                        <span>Delete?</span>
+                      <Fields
+                        value={editing}
+                        onChange={setEditing}
+                        disabled={busy || !writable}
+                        prefix={`edit-${entry.id}`}
+                      />
+                      <div className="sangeet-edit-actions">
                         <button
-                          className="text-button danger"
-                          disabled={busy}
-                          onClick={() => save("DELETE", entry)}
+                          className="button primary"
+                          disabled={
+                            busy ||
+                            !writable ||
+                            !editing.name.trim() ||
+                            !editing.song.trim()
+                          }
                         >
-                          Yes
+                          Save
                         </button>
                         <button
+                          type="button"
                           className="text-button muted"
                           disabled={busy}
-                          onClick={() => setDeleting(null)}
-                        >
-                          No
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="task-actions">
-                        <button
-                          className="icon-button"
-                          aria-label={`Move ${entry.name} up`}
-                          disabled={
-                            busy || !!query || entries[0]?.id === entry.id
-                          }
-                          onClick={() => move(entry, -1)}
-                        >
-                          <ArrowUp size={16} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          aria-label={`Move ${entry.name} down`}
-                          disabled={
-                            busy || !!query || entries.at(-1)?.id === entry.id
-                          }
-                          onClick={() => move(entry, 1)}
-                        >
-                          <ArrowDown size={16} />
-                        </button>
-                        <button
-                          className="icon-button"
-                          aria-label={`Edit ${entry.name}`}
-                          disabled={busy}
                           onClick={() => {
-                            setEditing({
-                              entry,
-                              name: entry.name,
-                              song: entry.song,
-                            });
-                            setDeleting(null);
+                            setEditing(null);
                             setError("");
                           }}
                         >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          className="icon-button delete-button"
-                          aria-label={`Delete ${entry.name}`}
-                          disabled={busy}
-                          onClick={() => {
-                            setDeleting(entry.id);
-                            setError("");
-                          }}
-                        >
-                          <Trash2 size={16} />
+                          Cancel
                         </button>
                       </div>
-                    ))}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+                    </form>
+                  ) : (
+                    <>
+                      <span className="song-icon" aria-hidden="true">
+                        {orderedEntries.findIndex(
+                          (item) => item.id === entry.id,
+                        ) + 1}
+                      </span>
+                      <div className="performance-details">
+                        <strong>{entry.name}</strong>
+                        <span>{entry.song}</span>
+                      </div>
+                      {writable &&
+                        !editing &&
+                        (deleting === entry.id ? (
+                          <div className="delete-confirm">
+                            <span>Delete?</span>
+                            <button
+                              className="text-button danger"
+                              disabled={busy}
+                              onClick={() => save("DELETE", entry)}
+                            >
+                              Yes
+                            </button>
+                            <button
+                              className="text-button muted"
+                              disabled={busy}
+                              onClick={() => setDeleting(null)}
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="task-actions">
+                            <button
+                              className="icon-button"
+                              aria-label={`Edit ${entry.name}`}
+                              disabled={busy}
+                              onClick={() => {
+                                setEditing({
+                                  entry,
+                                  name: entry.name,
+                                  song: entry.song,
+                                });
+                                setDeleting(null);
+                                setError("");
+                              }}
+                            >
+                              <Pencil size={16} />
+                            </button>
+                            <button
+                              className="icon-button delete-button"
+                              aria-label={`Delete ${entry.name}`}
+                              disabled={busy}
+                              onClick={() => {
+                                setDeleting(entry.id);
+                                setError("");
+                              }}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        ))}
+                    </>
+                  )}
+                </PerformanceRow>
+              ))}
+            </ul>
+          </SortableContext>
+        </DndContext>
       ) : query ? (
         <div className="empty">
           <h3>No matching people.</h3>

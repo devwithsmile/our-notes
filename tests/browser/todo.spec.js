@@ -129,9 +129,22 @@ test("simple shared checklist works for owner, approved partner, and public read
     .fill("Family song");
   await page.getByRole("button", { name: "Add person", exact: true }).click();
   await expect(page.getByText("Family song", { exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Move Family group up", exact: true })
-    .click();
+  const handle = page.getByRole("button", {
+    name: "Drag Family group to reorder",
+    exact: true,
+  });
+  const start = await handle.boundingBox();
+  const target = await page
+    .getByRole("button", { name: "Drag Alex & Jamie to reorder", exact: true })
+    .boundingBox();
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    target.x + target.width / 2,
+    target.y + target.height / 2,
+    { steps: 12 },
+  );
+  await page.mouse.up();
   await expect(page.locator(".sangeet-row").first()).toContainText(
     "Family group",
   );
@@ -149,6 +162,159 @@ test("simple shared checklist works for owner, approved partner, and public read
   await expect(page.getByText("No matching people.")).toBeVisible();
   await search.fill("");
   await expect(page.locator(".sangeet-row")).toHaveCount(2);
+
+  // Keyboard reordering and cancellation use the same drag handle.
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".performance-dragging")).toHaveCount(1);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sangeet-row").first()).toContainText(
+    "Family group",
+  );
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".performance-dragging")).toHaveCount(1);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.keyboard.press("ArrowDown");
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.keyboard.press("Space");
+  await expect(page.locator(".sangeet-row").last()).toContainText(
+    "Family group",
+  );
+  await expect(handle).toBeEnabled();
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".performance-dragging")).toHaveCount(1);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.keyboard.press("ArrowUp");
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.keyboard.press("Space");
+  await expect(page.locator(".sangeet-row").first()).toContainText(
+    "Family group",
+  );
+  await expect(handle).toBeEnabled();
+
+  const mobileContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    storageState: await page.context().storageState(),
+  });
+  const mobile = await mobileContext.newPage();
+  await mobile.goto("http://localhost:3100");
+  await mobile.getByRole("tab", { name: "Sangeet", exact: true }).click();
+  const touch = await mobileContext.newCDPSession(mobile);
+  for (const last of [true, false]) {
+    const grip = mobile.getByRole("button", {
+      name: "Drag Family group to reorder",
+      exact: true,
+    });
+    await expect(grip).toBeEnabled();
+    await grip.scrollIntoViewIfNeeded();
+    const from = await grip.boundingBox();
+    const to = await mobile
+      .getByRole("button", {
+        name: "Drag Alex & Jamie to reorder",
+        exact: true,
+      })
+      .boundingBox();
+    const x = from.x + from.width / 2,
+      y = from.y + from.height / 2;
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (let step = 1; step <= 12; step++) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y + ((to.y + to.height / 2 - y) * step) / 12 }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(
+      last
+        ? mobile.locator(".sangeet-row").last()
+        : mobile.locator(".sangeet-row").first(),
+    ).toContainText("Family group");
+    await expect(grip).toBeEnabled();
+  }
+  await mobileContext.close();
+  await page.getByRole("tab", { name: "Reels to make", exact: true }).click();
+  for (const [name, tag] of [
+    ["Couple entrance", "Couple"],
+    ["Family reel", "Family"],
+  ]) {
+    await page
+      .getByRole("textbox", { name: "Reel name", exact: true })
+      .fill(name);
+    await page
+      .getByRole("textbox", { name: "Link URL", exact: true })
+      .fill("https://example.com/reel");
+    await page
+      .getByRole("textbox", { name: "Tag (optional)", exact: true })
+      .fill(tag);
+    await page.getByRole("button", { name: "Save reel", exact: true }).click();
+    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+  }
+  const tags = page.getByRole("group", {
+    name: "Filter reels by tag",
+    exact: true,
+  });
+  await tags.getByRole("button", { name: "Couple", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Couple entrance", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Family reel", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Edit Couple entrance", exact: true })
+    .click();
+  await page
+    .locator(".entry-edit")
+    .getByRole("textbox", { name: "Tag (optional)", exact: true })
+    .fill("Bride");
+  await page
+    .locator(".entry-edit")
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await expect(
+    tags.getByRole("button", { name: "Bride", exact: true }),
+  ).toBeVisible();
+  await expect(
+    tags.getByRole("button", { name: "Couple", exact: true }),
+  ).toHaveCount(0);
+  await tags.getByRole("button", { name: "All tags", exact: true }).click();
   // New sections: categorized songs and links, and an editor-only guest list.
   await expect(page.getByRole("tab").nth(2)).toHaveText("Links");
   await page.getByRole("tab", { name: "Song list", exact: true }).click();
@@ -185,7 +351,7 @@ test("simple shared checklist works for owner, approved partner, and public read
     .getByLabel("Link name", { exact: true })
     .fill("Haldi outfit ideas");
   await page
-    .getByLabel("Link URL", { exact: true })
+    .getByRole("textbox", { name: "Link URL", exact: true })
     .fill("https://example.com/outfits");
   await page
     .getByRole("combobox", { name: "Category", exact: true })
@@ -255,7 +421,7 @@ test("simple shared checklist works for owner, approved partner, and public read
   await mkdir("test-results/screenshots", { recursive: true });
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
-    for (const tab of ["Links", "Song list", "Guest list"]) {
+    for (const tab of ["Links", "Song list", "Reels to make", "Guest list"]) {
       await page.getByRole("tab", { name: tab, exact: true }).click();
       await page.screenshot({
         path: `test-results/screenshots/new-${tab.replaceAll(" ", "-")}-${width}.png`,
@@ -315,6 +481,25 @@ test("simple shared checklist works for owner, approved partner, and public read
   ).toBeVisible();
   await expect(
     publicPage.getByRole("button", { name: "Save link", exact: true }),
+  ).toHaveCount(0);
+  await publicPage
+    .getByRole("tab", { name: "Reels to make", exact: true })
+    .click();
+  await expect(
+    publicPage.getByRole("link", { name: "Couple entrance", exact: true }),
+  ).toBeVisible();
+  await expect(
+    publicPage.getByRole("button", { name: "Save reel", exact: true }),
+  ).toHaveCount(0);
+  await publicPage
+    .getByRole("group", { name: "Filter reels by tag", exact: true })
+    .getByRole("button", { name: "Family", exact: true })
+    .click();
+  await expect(
+    publicPage.getByRole("link", { name: "Family reel", exact: true }),
+  ).toBeVisible();
+  await expect(
+    publicPage.getByRole("link", { name: "Couple entrance", exact: true }),
   ).toHaveCount(0);
   await publicContext.close();
   await mkdir("test-results/screenshots", { recursive: true });
