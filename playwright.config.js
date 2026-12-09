@@ -20,6 +20,8 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 120000,
     env: {
+      PUBLIC_EDITING:
+        process.env.TEST_PUBLIC_EDITING === "1" ? "true" : "false",
       NOTES_FILE: join(database, "notes.json"),
       MONGODB_URI: "",
       MONGO_PASSWORD: "",

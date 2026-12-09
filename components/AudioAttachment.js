@@ -50,7 +50,11 @@ export default function AudioAttachment({
     if (busy || !writable || disabled) return;
     setError("");
     if (file && (file.size > maxSize || !file.size)) {
-      setError("Choose a non-empty audio file, up to 4 MB.");
+      setError(
+        file.size
+          ? `This file is ${(file.size / 1024 / 1024).toFixed(2)} MB. The limit is 4 MB. Export a smaller MP3 (for example at 256 kbps) and try again.`
+          : "This file is empty. Choose an audio file.",
+      );
       return;
     }
     if (file && !/\.(mp3|wav|m4a|ogg)$/i.test(file.name)) {

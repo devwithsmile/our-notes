@@ -5,7 +5,7 @@ import {
   Music2,
   Link2,
   ListMusic,
-  LockKeyhole,
+  Users,
 } from "lucide-react";
 
 // Add future sections here so they share the same navigation and keyboard behavior.
@@ -50,7 +50,7 @@ export const sections = [
   {
     id: "guests",
     label: "Guest list",
-    icon: LockKeyhole,
+    icon: Users,
     title: "Our guest list",
     description: "The people who’ll make our day special.",
     private: true,

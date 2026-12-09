@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Link2,
   LockKeyhole,
+  Users,
   Music2,
   Pencil,
   Plus,
@@ -56,7 +57,7 @@ const configurations = {
     noun: "guests",
     icon: LockKeyhole,
     empty: "The people we want beside us.",
-    hint: "Add a guest’s name to start your private list.",
+    hint: "Add a guest’s name to start your list.",
   },
 };
 function Fields({ kind, value, change, disabled }) {
@@ -169,6 +170,7 @@ function Fields({ kind, value, change, disabled }) {
 }
 export default function EntryList({
   kind,
+  publicAccess = false,
   entries,
   writable,
   loading,
@@ -177,7 +179,7 @@ export default function EntryList({
   refresh,
 }) {
   const config = configurations[kind];
-  const Icon = config.icon;
+  const Icon = kind === "guests" && publicAccess ? Users : config.icon;
   const blank = {
     name: "",
     url: "",
@@ -279,8 +281,10 @@ export default function EntryList({
       </div>
       {kind === "guests" && (
         <p className="private-note">
-          <LockKeyhole size={15} />
-          Only you and approved editors can see this list.
+          {publicAccess ? <Users size={15} /> : <LockKeyhole size={15} />}
+          {publicAccess
+            ? "Everyone can view and edit this guest list."
+            : "Only you and approved editors can see this list."}
         </p>
       )}
       {writable && (
@@ -521,7 +525,11 @@ export default function EntryList({
             : `${visible.length} of ${entries.length} ${config.noun}`}
         </span>
         <span>
-          {kind === "guests" ? "Private list" : "For our celebrations"}
+          {kind === "guests"
+            ? publicAccess
+              ? "Shared guest list"
+              : "Private list"
+            : "For our celebrations"}
         </span>
       </div>
     </section>

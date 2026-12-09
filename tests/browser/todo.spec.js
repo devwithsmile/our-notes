@@ -6,6 +6,10 @@ test("simple shared checklist works for owner, approved partner, and public read
   page,
   browser,
 }) => {
+  test.skip(
+    process.env.TEST_PUBLIC_EDITING === "1",
+    "Legacy private-mode regression",
+  );
   test.setTimeout(180000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));

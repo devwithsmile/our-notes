@@ -1,3 +1,4 @@
+process.env.PUBLIC_EDITING = "false";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -1335,4 +1336,120 @@ test("audio upload rechecks authorization at commit after a concurrent revocatio
   );
   assert.equal(response.status, 403);
   assert.equal((await owner.call("/list")).data.sangeet[0].audio, undefined);
+});
+
+test("public editing: no account needed for all lists, guests, audio and reorder; administration stays protected", async () => {
+  process.env.PUBLIC_EDITING = "true";
+  try {
+    await clear();
+    const a = client(),
+      b = client();
+    const list = (await a.call("/list")).data;
+    assert.equal(list.publicEditing, true);
+    assert.equal(list.needsSetup, false);
+    assert.deepEqual(list.guests, []);
+    const task = await a.call("/tasks", "POST", { text: "Public task" });
+    assert.equal(task.status, 201);
+    assert.equal(task.data.author, "Everyone");
+    assert.equal(
+      (
+        await b.call(`/tasks/${task.data.id}`, "PUT", {
+          text: "Edited by anyone",
+          version: 1,
+        })
+      ).status,
+      200,
+    );
+    for (const [kind, fields] of [
+      ["songs", { name: "Song", category: "Hindi" }],
+      [
+        "links",
+        { name: "Link", url: "https://example.com", category: "Wedding" },
+      ],
+      [
+        "reels",
+        {
+          name: "Reel",
+          url: "https://example.com",
+          category: "Sangeet",
+          tag: "Couple",
+        },
+      ],
+      ["guests", { name: "Guest", plusOnes: 2 }],
+    ]) {
+      const entry = await a.call("/" + kind, "POST", fields);
+      assert.equal(entry.status, 201);
+      assert.equal((await b.call("/" + kind)).data.length, 1);
+      assert.equal(
+        (
+          await b.call(`/${kind}/${entry.data.id}`, "PUT", {
+            ...fields,
+            name: "Updated",
+            version: 1,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await a.call(`/${kind}/${entry.data.id}`, "DELETE", { version: 2 }))
+          .status,
+        200,
+      );
+    }
+    const first = (
+      await a.call("/sangeet", "POST", { name: "One", song: "Song" })
+    ).data;
+    const second = (
+      await b.call("/sangeet", "POST", { name: "Two", song: "Song" })
+    ).data;
+    assert.equal(
+      (
+        await b.call("/sangeet/reorder", "PUT", {
+          expectedOrder: [first.id, second.id],
+          order: [second.id, first.id],
+        })
+      ).status,
+      200,
+    );
+    const bytes = Buffer.alloc(50);
+    bytes.write("RIFF");
+    bytes.write("WAVE", 8);
+    const response = await handleApi(
+      new Request(`http://localhost:3000/api/sangeet/${first.id}/audio`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Notes-Request": "1",
+          "X-Notes-Version": "1",
+          "X-Notes-Filename": "song.wav",
+        },
+        body: bytes,
+      }),
+      db,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(
+      (await b.call(`/sangeet/${first.id}/audio`, "DELETE", { version: 2 }))
+        .status,
+      200,
+    );
+    assert.equal((await a.call("/users")).status, 403);
+    assert.equal(
+      (await a.call(`/users/${first.id}`, "PUT", { role: "owner" })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await a.call(
+          "/tasks",
+          "POST",
+          { text: "Cross site" },
+          { Origin: "https://other.example" },
+        )
+      ).status,
+      403,
+    );
+  } finally {
+    process.env.PUBLIC_EDITING = "false";
+  }
 });

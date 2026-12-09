@@ -1,3 +1,4 @@
+process.env.PUBLIC_EDITING = "false";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm, stat } from "node:fs/promises";

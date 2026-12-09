@@ -441,7 +441,9 @@ export default function TodoList() {
   const timer = useRef(null),
     addInput = useRef(null),
     requestId = useRef(0);
-  const writable = ["owner", "writer"].includes(data.user?.role);
+  const publicAccess = data.publicEditing === true;
+  const writable =
+    publicAccess || ["owner", "writer"].includes(data.user?.role);
   const selectedSection =
     activeSection === "guests" && !writable ? "tasks" : activeSection;
   const section = sections.find((item) => item.id === selectedSection);
@@ -452,7 +454,10 @@ export default function TodoList() {
       const next = await api("/list");
       if (id === requestId.current) {
         setData(next);
-        if (!["owner", "writer"].includes(next.user?.role))
+        if (
+          !next.publicEditing &&
+          !["owner", "writer"].includes(next.user?.role)
+        )
           setActiveSection((current) =>
             current === "guests" ? "tasks" : current,
           );
@@ -597,28 +602,29 @@ export default function TodoList() {
             <Copy size={16} />
             <span>Share list</span>
           </button>
-          {data.user ? (
-            <>
-              <span className="signed-in">{data.user.name}</span>
-              <button
-                className="icon-button"
-                aria-label="Sign out"
-                onClick={signOut}
-              >
-                <LogOut size={18} />
-              </button>
-            </>
-          ) : (
-            !data.needsSetup && (
-              <button
-                className="button primary"
-                disabled={loading || offline}
-                onClick={() => setModal("auth")}
-              >
-                Sign in
-              </button>
-            )
-          )}
+          {!publicAccess &&
+            (data.user ? (
+              <>
+                <span className="signed-in">{data.user.name}</span>
+                <button
+                  className="icon-button"
+                  aria-label="Sign out"
+                  onClick={signOut}
+                >
+                  <LogOut size={18} />
+                </button>
+              </>
+            ) : (
+              !data.needsSetup && (
+                <button
+                  className="button primary"
+                  disabled={loading || offline}
+                  onClick={() => setModal("auth")}
+                >
+                  Sign in
+                </button>
+              )
+            ))}
         </div>
       </header>
       <main>
@@ -638,37 +644,43 @@ export default function TodoList() {
         <div className="access-bar">
           <span>
             <Users size={17} />
-            {data.needsSetup
-              ? "Set up your list to get started."
-              : data.user?.role === "denied"
-                ? "Your editing request was denied. You can still view everything."
-                : data.user?.role === "pending"
-                  ? "Your editing request is waiting for approval."
-                  : writable
-                    ? "You can edit this list."
-                    : "Everyone can view. Editing is by permission."}
+            {publicAccess
+              ? "Everyone can view and edit. No sign-in needed."
+              : data.needsSetup
+                ? "Set up your list to get started."
+                : data.user?.role === "denied"
+                  ? "Your editing request was denied. You can still view everything."
+                  : data.user?.role === "pending"
+                    ? "Your editing request is waiting for approval."
+                    : writable
+                      ? "You can edit this list."
+                      : "Everyone can view. Editing is by permission."}
           </span>
-          {data.needsSetup ? (
-            <button className="text-button" onClick={() => setModal("auth")}>
-              Set up list
-            </button>
-          ) : data.user?.role === "owner" ? (
-            <button className="text-button" onClick={() => setModal("access")}>
-              Manage access
-              {data.pendingCount > 0 && (
-                <b className="request-count">{data.pendingCount}</b>
-              )}
-            </button>
-          ) : (
-            !data.user && (
+          {!publicAccess &&
+            (data.needsSetup ? (
+              <button className="text-button" onClick={() => setModal("auth")}>
+                Set up list
+              </button>
+            ) : data.user?.role === "owner" ? (
               <button
                 className="text-button"
-                onClick={() => setModal("request")}
+                onClick={() => setModal("access")}
               >
-                Request access
+                Manage access
+                {data.pendingCount > 0 && (
+                  <b className="request-count">{data.pendingCount}</b>
+                )}
               </button>
-            )
-          )}
+            ) : (
+              !data.user && (
+                <button
+                  className="text-button"
+                  onClick={() => setModal("request")}
+                >
+                  Request access
+                </button>
+              )
+            ))}
         </div>
         {offline && (
           <div className="notice" role="alert">
@@ -912,7 +924,11 @@ export default function TodoList() {
         {["links", "songs", "reels", ...(writable ? ["guests"] : [])].map(
           (kind) => (
             <div
-              key={kind === "guests" ? `${kind}-${data.user.id}` : kind}
+              key={
+                kind === "guests"
+                  ? `${kind}-${data.user?.id || "public"}`
+                  : kind
+              }
               id={`panel-${kind}`}
               role="tabpanel"
               aria-labelledby={`tab-${kind}`}
@@ -921,6 +937,7 @@ export default function TodoList() {
             >
               <EntryList
                 kind={kind}
+                publicAccess={publicAccess}
                 entries={data[kind] || []}
                 writable={writable}
                 loading={loading}

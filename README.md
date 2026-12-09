@@ -1,18 +1,16 @@
 # Together — shared wedding lists
 
-Shared wedding tabs with editing limited to you and people you approve. The guest list is visible only to approved editors; other tabs are publicly readable.
+Shared wedding tabs are publicly readable and editable. No account, sign-in, or approval is needed, including the guest list and audio uploads. Existing accounts remain stored; account administration endpoints still require the owner.
 
-- **To-do list:** add a task, mark it done, rename it, or delete it.
-- **Sangeet:** add each person or group and their chosen song, plus an optional Spotify song share link. Everyone can use “Open in Spotify” to open the saved link outside this site; app opening depends on device settings. Search by name. Approved editors can drag the grip to rearrange performances on desktop or mobile. Keyboard: focus the grip, press Space to pick up, use arrow keys to move, Space to drop, or Escape to cancel. Clear search before reordering; the sequence saves for everyone.
-- **Links** (third tab): save a name and URL under Mehndi, Haldi, Sangeet, or Wedding; filter by event.
-- **Song list:** save song names under Hindi, Marathi, or Bhojpuri; filter by language.
-- **Reels to make:** save reel names and links by event, with an optional custom tag. Saved tags automatically become filters (case-insensitive); everyone can view and only approved editors can edit.
-- **Guest list:** add, edit, or delete guest names. Only the owner and approved editors can view it. It is omitted from public API responses and disappears when editing access is removed.
-- **Sangeet audio:** after adding a performance, approved editors can upload, replace, or remove an optional MP3, WAV, M4A, or OGG (up to 4 MiB). Everyone can play, pause, or seek with the audio controls. Audio files live in a separate MongoDB collection, never in the notebook JSON or Vercel Blob. Local development stores them beside the JSON file. Switching tabs pauses playback.
-- Switch tabs without losing unfinished entries.
-- Share the same link with your partner.
-- They choose **Request access**. You approve them under **Manage access**.
-- Saved changes appear on other devices automatically, usually within 5 seconds.
+- **To-do list:** add, complete, edit, and delete tasks.
+- **Sangeet:** names, songs, Spotify links, search, and drag-and-drop ordering.
+- **Links / Reels to make:** links by event, plus custom tag filters for reels.
+- **Song list:** Hindi, Marathi, and Bhojpuri filters.
+- **Guest list:** shared names and companion counts, visible to everyone.
+- **Audio:** upload MP3, WAV, M4A, or OGG up to 4 MiB per performance, with play/pause controls. Files live in MongoDB separately from the notebook. For a larger MP3, export at a lower bitrate (e.g. 256 kbps).
+- Changes sync between devices. Concurrent edits still receive conflict checks.
+
+Public editing is the default. Set `PUBLIC_EDITING=false` on the server to restore the legacy permission mode if needed. To run its browser regression use `PLAYWRIGHT_CHROME=1 npm run test:browser`; for public mode use `TEST_PUBLIC_EDITING=1 PLAYWRIGHT_CHROME=1 npm run test:browser`.
 
 Future sections use the same tab navigation in `components/SectionTabs.js`.
 
@@ -60,7 +58,9 @@ npm run storage:upload -- /path/to/private-export.json
 
 This preserves all accounts, approvals, tasks, Sangeet entries, songs, links, and guests. Existing passwords continue working; sessions are cleared. An existing destination notebook is never overwritten. Keep exports private.
 
-## Password recovery and access requests
+## Legacy private mode: password recovery and access requests
+
+These controls appear only when `PUBLIC_EDITING=false`. They are hidden in the default public mode.
 
 - **Owner:** **Sign in → Forgot password?**, enter the server’s `SETUP_TOKEN`, and choose a new password. Previous sessions are signed out.
 - **Other users:** **Manage access → Reset password**, then share the new password privately. Editing permissions stay the same.
