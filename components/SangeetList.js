@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
+  ExternalLink,
   GripVertical,
   CheckCheck,
   LoaderCircle,
@@ -94,10 +95,23 @@ function Fields({ value, onChange, disabled, prefix }) {
           autoComplete="off"
         />
       </label>
+      <label htmlFor={`${prefix}-spotify`} className="spotify-field">
+        Spotify song link (optional)
+        <input
+          id={`${prefix}-spotify`}
+          type="url"
+          value={value.spotifyUrl || ""}
+          onChange={(e) => onChange({ ...value, spotifyUrl: e.target.value })}
+          maxLength={2048}
+          placeholder="Paste the song’s Spotify share link"
+          disabled={disabled}
+          autoComplete="off"
+        />
+      </label>
     </>
   );
 }
-const blank = { name: "", song: "" };
+const blank = { name: "", song: "", spotifyUrl: "" };
 export default function SangeetList({
   entries,
   writable,
@@ -175,7 +189,7 @@ export default function SangeetList({
   }
   useEffect(() => {
     function guard(event) {
-      if (draft.name || draft.song || editing) {
+      if (draft.name || draft.song || draft.spotifyUrl || editing) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -317,6 +331,7 @@ export default function SangeetList({
                         save("PUT", editing.entry, {
                           name: editing.name,
                           song: editing.song,
+                          spotifyUrl: editing.spotifyUrl,
                         });
                       }}
                     >
@@ -361,6 +376,18 @@ export default function SangeetList({
                       <div className="performance-details">
                         <strong>{entry.name}</strong>
                         <span>{entry.song}</span>
+                        {entry.spotifyUrl && (
+                          <a
+                            className="spotify-link"
+                            href={entry.spotifyUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${entry.song} in Spotify`}
+                          >
+                            Open in Spotify{" "}
+                            <ExternalLink size={14} aria-hidden="true" />
+                          </a>
+                        )}
                       </div>
                       {writable &&
                         !editing &&
@@ -393,6 +420,7 @@ export default function SangeetList({
                                   entry,
                                   name: entry.name,
                                   song: entry.song,
+                                  spotifyUrl: entry.spotifyUrl || "",
                                 });
                                 setDeleting(null);
                                 setError("");

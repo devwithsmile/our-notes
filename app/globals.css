@@ -1139,3 +1139,22 @@ select:focus-visible {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.sangeet-form .spotify-field {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.spotify-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #256641;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .sangeet-form .spotify-field {
+    grid-row: auto;
+  }
+}

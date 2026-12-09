@@ -95,6 +95,9 @@ test("simple shared checklist works for owner, approved partner, and public read
   await page
     .getByRole("textbox", { name: "Song name", exact: true })
     .fill("Kala Chashma");
+  await page
+    .getByRole("textbox", { name: "Spotify song link (optional)", exact: true })
+    .fill("https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6");
   await page.getByRole("tab", { name: "To-do list", exact: true }).click();
   await expect(
     page.getByText("Water the balcony plants", { exact: true }),
@@ -116,6 +119,18 @@ test("simple shared checklist works for owner, approved partner, and public read
     .locator(".sangeet-edit")
     .getByRole("textbox", { name: "Song name", exact: true })
     .fill("London Thumakda");
+  await expect(
+    partner
+      .locator(".sangeet-edit")
+      .getByRole("textbox", {
+        name: "Spotify song link (optional)",
+        exact: true,
+      }),
+  ).toHaveValue("https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6");
+  await partner
+    .locator(".sangeet-edit")
+    .getByRole("textbox", { name: "Spotify song link (optional)", exact: true })
+    .fill("https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6?si=shared");
   await partner.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("London Thumakda", { exact: true })).toBeVisible({
     timeout: 12000,
@@ -463,6 +478,25 @@ test("simple shared checklist works for owner, approved partner, and public read
   expect(
     (await publicPage.request.get("http://localhost:3100/api/guests")).status(),
   ).toBe(403);
+  const spotifyLink = publicPage.getByRole("link", {
+    name: "Open London Thumakda in Spotify",
+    exact: true,
+  });
+  await expect(spotifyLink).toHaveAttribute(
+    "href",
+    "https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6?si=shared",
+  );
+  await expect(spotifyLink).toHaveAttribute("target", "_blank");
+  await publicPage.route("https://open.spotify.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "Spotify destination" }),
+  );
+  const popupPromise = publicPage.waitForEvent("popup");
+  await spotifyLink.click();
+  const spotifyPage = await popupPromise;
+  await expect(spotifyPage).toHaveURL(
+    "https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6?si=shared",
+  );
+  await spotifyPage.close();
   const publicData = await (
     await publicPage.request.get("http://localhost:3100/api/list")
   ).json();

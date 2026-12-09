@@ -1129,3 +1129,80 @@ test("reels: legacy notebooks, safe links, custom tags, public reading and appro
   assert.equal(untagged.data.tag, "");
   assert.equal((await visitor.call("/links")).data.length, 0);
 });
+
+test("sangeet Spotify links: optional, validated, public and preserved by legacy edits", async () => {
+  await clear();
+  const { owner, partner } = await approvedPair();
+  const visitor = client();
+  const draft = { name: "Couple", song: "Our song" };
+  const spotifyUrl =
+    "https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6?si=shared";
+  const created = await owner.call("/sangeet", "POST", {
+    ...draft,
+    spotifyUrl,
+  });
+  assert.equal(created.status, 201);
+  const { id } = created.data;
+  assert.equal(
+    (await visitor.call("/list")).data.sangeet[0].spotifyUrl,
+    spotifyUrl,
+  );
+  for (const invalid of [
+    "javascript:alert(1)",
+    "https://open.spotify.com.evil.test/track/6rqhFgbbKwnb9MLmUQDhG6",
+    "https://example.com/song",
+    "https://open.spotify.com/playlist/6rqhFgbbKwnb9MLmUQDhG6",
+    "https://user:secret@open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6",
+    42,
+  ]) {
+    assert.equal(
+      (await owner.call("/sangeet", "POST", { ...draft, spotifyUrl: invalid }))
+        .status,
+      400,
+    );
+  }
+  assert.equal(
+    (
+      await visitor.call(`/sangeet/${id}`, "PUT", {
+        ...draft,
+        version: 1,
+        spotifyUrl: "",
+      })
+    ).status,
+    403,
+  );
+  const legacyEdit = await partner.call(`/sangeet/${id}`, "PUT", {
+    ...draft,
+    version: 1,
+  });
+  assert.equal(legacyEdit.data.spotifyUrl, spotifyUrl);
+  const short = await partner.call(`/sangeet/${id}`, "PUT", {
+    ...draft,
+    version: 2,
+    spotifyUrl: "https://spotify.link/abc123",
+  });
+  assert.equal(short.status, 200);
+  assert.equal(short.data.spotifyUrl, "https://spotify.link/abc123");
+  assert.equal(
+    (
+      await owner.call(`/sangeet/${id}`, "PUT", {
+        ...draft,
+        version: 1,
+        spotifyUrl: "",
+      })
+    ).status,
+    409,
+  );
+  const cleared = await owner.call(`/sangeet/${id}`, "PUT", {
+    ...draft,
+    version: 3,
+    spotifyUrl: "",
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.data.spotifyUrl, undefined);
+  const localized = await owner.call("/sangeet", "POST", {
+    ...draft,
+    spotifyUrl: "https://open.spotify.com/intl-hi/track/6rqhFgbbKwnb9MLmUQDhG6",
+  });
+  assert.equal(localized.status, 201);
+});
