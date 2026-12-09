@@ -6,3 +6,5 @@ export const GET = (request) => handleApi(request);
 export const POST = (request) => handleApi(request);
 export const PUT = (request) => handleApi(request);
 export const DELETE = (request) => handleApi(request);
+
+export const HEAD = (request) => handleApi(request);

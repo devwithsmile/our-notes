@@ -1206,3 +1206,133 @@ test("sangeet Spotify links: optional, validated, public and preserved by legacy
   });
   assert.equal(localized.status, 201);
 });
+
+test("sangeet audio uploads: permissions, file validation, byte ranges, replacement and cleanup", async () => {
+  await clear();
+  const { owner, partner } = await approvedPair();
+  const visitor = client();
+  const created = await owner.call("/sangeet", "POST", {
+    name: "Audio performer",
+    song: "Song",
+  });
+  const id = created.data.id;
+  const path = `/sangeet/${id}/audio`;
+  const wav = Buffer.alloc(100);
+  wav.write("RIFF");
+  wav.write("WAVE", 8);
+  const upload = (who, version, bytes = wav, headers = {}) =>
+    handleApi(
+      new Request(`http://localhost:3000/api${path}`, {
+        method: "POST",
+        headers: {
+          Cookie: who.cookie,
+          Origin: "http://localhost:3000",
+          "Content-Type": "application/octet-stream",
+          "X-Notes-Request": "1",
+          "X-Notes-Filename": "test.wav",
+          "X-Notes-Version": String(version),
+          ...headers,
+        },
+        body: bytes,
+      }),
+      db,
+    );
+  const read = (headers = {}, method = "GET") =>
+    handleApi(
+      new Request(`http://localhost:3000/api${path}`, { method, headers }),
+      db,
+    );
+  assert.equal((await read()).status, 404);
+  assert.equal((await upload(visitor, 1)).status, 403);
+  assert.equal(
+    (await upload(owner, 1, wav, { Origin: "https://other.example" })).status,
+    403,
+  );
+  assert.equal(
+    (await upload(owner, 1, wav, { "X-Notes-Request": "0" })).status,
+    403,
+  );
+  assert.equal((await upload(owner, 1, Buffer.from("not audio"))).status, 400);
+  assert.equal(
+    (await upload(owner, 1, Buffer.alloc(4 * 1024 * 1024 + 1))).status,
+    413,
+  );
+  assert.equal((await upload(partner, 1)).status, 200);
+  const item = (await visitor.call("/list")).data.sangeet[0];
+  assert.equal(item.audio.name, "test.wav");
+  assert.equal(item.audio.size, wav.length);
+  assert.equal(item.audio.type, "audio/wav");
+  assert.equal(item.version, 2);
+  const response = await read();
+  assert.equal(response.headers.get("content-type"), "audio/wav");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), wav);
+  const partial = await read({ Range: "bytes=4-11" });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get("content-range"), "bytes 4-11/100");
+  assert.deepEqual(
+    Buffer.from(await partial.arrayBuffer()),
+    wav.subarray(4, 12),
+  );
+  assert.equal(
+    (await read({ Range: "bytes=-10" })).headers.get("content-length"),
+    "10",
+  );
+  assert.equal((await read({ Range: "bytes=200-" })).status, 416);
+  assert.equal((await read({ Range: "bytes=-0" })).status, 416);
+  assert.equal((await read({}, "HEAD")).headers.get("content-length"), "100");
+  assert.equal((await upload(owner, 1)).status, 409);
+  assert.equal((await upload(owner, 2)).status, 200);
+  const { audioStore } = await import("../lib/audio.mjs");
+  const media = await audioStore(db);
+  assert.equal(await media.get(item.audio.id), null);
+  assert.equal(
+    (await visitor.call(path, "DELETE", { version: 3 })).status,
+    403,
+  );
+  assert.equal((await owner.call(path, "DELETE", { version: 3 })).status, 200);
+  assert.equal((await read()).status, 404);
+  assert.equal((await upload(owner, 4)).status, 200);
+  const last = (await visitor.call("/list")).data.sangeet[0];
+  assert.equal(
+    (await owner.call(`/sangeet/${id}`, "DELETE", { version: 5 })).status,
+    200,
+  );
+  assert.equal(await media.get(last.audio.id), null);
+});
+
+test("audio upload rechecks authorization at commit after a concurrent revocation", async () => {
+  await clear();
+  const { owner, partner, user } = await approvedPair();
+  const { data: entry } = await owner.call("/sangeet", "POST", {
+    name: "Partner",
+    song: "Dance",
+  });
+  const wav = Buffer.alloc(44);
+  wav.write("RIFF");
+  wav.write("WAVE", 8);
+  const wrapped = {
+    ...db,
+    async update(change) {
+      await db.update((state) => {
+        state.users.find((u) => u.id === user.id).role = "denied";
+      });
+      return db.update(change);
+    },
+  };
+  const response = await handleApi(
+    new Request(`http://localhost:3000/api/sangeet/${entry.id}/audio`, {
+      method: "POST",
+      headers: {
+        Cookie: partner.cookie,
+        "Content-Type": "application/octet-stream",
+        "X-Notes-Request": "1",
+        "X-Notes-Version": "1",
+        "X-Notes-Filename": "song.wav",
+      },
+      body: wav,
+    }),
+    wrapped,
+  );
+  assert.equal(response.status, 403);
+  assert.equal((await owner.call("/list")).data.sangeet[0].audio, undefined);
+});

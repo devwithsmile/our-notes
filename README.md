@@ -8,6 +8,7 @@ Shared wedding tabs with editing limited to you and people you approve. The gues
 - **Song list:** save song names under Hindi, Marathi, or Bhojpuri; filter by language.
 - **Reels to make:** save reel names and links by event, with an optional custom tag. Saved tags automatically become filters (case-insensitive); everyone can view and only approved editors can edit.
 - **Guest list:** add, edit, or delete guest names. Only the owner and approved editors can view it. It is omitted from public API responses and disappears when editing access is removed.
+- **Sangeet audio:** after adding a performance, approved editors can upload, replace, or remove an optional MP3, WAV, M4A, or OGG (up to 4 MiB). Everyone can play, pause, or seek with the audio controls. Audio files live in a separate MongoDB collection, never in the notebook JSON or Vercel Blob. Local development stores them beside the JSON file. Switching tabs pauses playback.
 - Switch tabs without losing unfinished entries.
 - Share the same link with your partner.
 - They choose **Request access**. You approve them under **Manage access**.

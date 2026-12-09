@@ -1158,3 +1158,43 @@ select:focus-visible {
     grid-row: auto;
   }
 }
+
+.audio-attachment {
+  margin-top: 10px;
+}
+.audio-attachment audio {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: 40px;
+  margin: 8px 0;
+}
+.audio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.audio-actions .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.audio-actions small {
+  flex-basis: 100%;
+  color: #74816b;
+  font-size: 11px;
+}
+.performance-details .audio-filename {
+  font-size: 11px;
+}
+.audio-error {
+  color: #a13e32;
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .sangeet-card .performance-details {
+    min-width: 160px;
+  }
+}

@@ -120,12 +120,10 @@ test("simple shared checklist works for owner, approved partner, and public read
     .getByRole("textbox", { name: "Song name", exact: true })
     .fill("London Thumakda");
   await expect(
-    partner
-      .locator(".sangeet-edit")
-      .getByRole("textbox", {
-        name: "Spotify song link (optional)",
-        exact: true,
-      }),
+    partner.locator(".sangeet-edit").getByRole("textbox", {
+      name: "Spotify song link (optional)",
+      exact: true,
+    }),
   ).toHaveValue("https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6");
   await partner
     .locator(".sangeet-edit")
@@ -148,6 +146,7 @@ test("simple shared checklist works for owner, approved partner, and public read
     name: "Drag Family group to reorder",
     exact: true,
   });
+  await handle.scrollIntoViewIfNeeded();
   const start = await handle.boundingBox();
   const target = await page
     .getByRole("button", { name: "Drag Alex & Jamie to reorder", exact: true })
@@ -236,6 +235,43 @@ test("simple shared checklist works for owner, approved partner, and public read
   );
   await expect(handle).toBeEnabled();
 
+  const sampleAudio = Buffer.alloc(44 + 8000 * 2 * 3);
+  sampleAudio.write("RIFF");
+  sampleAudio.writeUInt32LE(sampleAudio.length - 8, 4);
+  sampleAudio.write("WAVE", 8);
+  sampleAudio.write("fmt ", 12);
+  sampleAudio.writeUInt32LE(16, 16);
+  sampleAudio.writeUInt16LE(1, 20);
+  sampleAudio.writeUInt16LE(1, 22);
+  sampleAudio.writeUInt32LE(8000, 24);
+  sampleAudio.writeUInt32LE(16000, 28);
+  sampleAudio.writeUInt16LE(2, 32);
+  sampleAudio.writeUInt16LE(16, 34);
+  sampleAudio.write("data", 36);
+  sampleAudio.writeUInt32LE(sampleAudio.length - 44, 40);
+  await page
+    .getByLabel("Upload audio for Alex & Jamie", { exact: true })
+    .setInputFiles({
+      name: "dance.wav",
+      mimeType: "audio/wav",
+      buffer: sampleAudio,
+    });
+  const audio = page.locator('audio[aria-label="Audio for Alex & Jamie"]');
+  await expect(audio).toBeVisible();
+  await audio.evaluate((element) => element.play());
+  await expect
+    .poll(() => audio.evaluate((element) => element.paused))
+    .toBe(false);
+  await audio.evaluate((element) => element.pause());
+  await expect
+    .poll(() => audio.evaluate((element) => element.paused))
+    .toBe(true);
+  await audio.evaluate((element) => element.play());
+  await page.getByRole("tab", { name: "To-do list", exact: true }).click();
+  await expect
+    .poll(() => audio.evaluate((element) => element.paused))
+    .toBe(true);
+  await page.getByRole("tab", { name: "Sangeet", exact: true }).click();
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -478,6 +514,18 @@ test("simple shared checklist works for owner, approved partner, and public read
   expect(
     (await publicPage.request.get("http://localhost:3100/api/guests")).status(),
   ).toBe(403);
+  const publicAudio = publicPage.locator(
+    'audio[aria-label="Audio for Alex & Jamie"]',
+  );
+  await expect(publicAudio).toBeVisible();
+  await publicAudio.evaluate((element) => element.play());
+  await expect
+    .poll(() => publicAudio.evaluate((element) => element.paused))
+    .toBe(false);
+  await publicAudio.evaluate((element) => element.pause());
+  await expect(
+    publicPage.getByRole("button", { name: "Replace audio", exact: true }),
+  ).toHaveCount(0);
   const spotifyLink = publicPage.getByRole("link", {
     name: "Open London Thumakda in Spotify",
     exact: true,

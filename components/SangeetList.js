@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import AudioAttachment from "./AudioAttachment";
 import {
   ExternalLink,
   GripVertical,
@@ -388,6 +389,12 @@ export default function SangeetList({
                             <ExternalLink size={14} aria-hidden="true" />
                           </a>
                         )}
+                        <AudioAttachment
+                          entry={entry}
+                          writable={writable}
+                          disabled={busy || !!dragEntries || !!editing}
+                          refresh={refresh}
+                        />
                       </div>
                       {writable &&
                         !editing &&
